@@ -40,7 +40,14 @@ button.d{background:transparent;color:var(--dg);border:1px solid var(--dg)}
 </head>
 <body>
 <div class="w">
-<h1>Loan Tracker</h1>
+<div class="row"><h1>Loan Tracker</h1><button class="g" id="lo" hidden>Log out</button></div>
+<div id="auth" hidden><form id="lf" class="card"><h2>Log in</h2>
+<label class="f">Email<input id="em" type="email" required autocomplete="username"></label>
+<label class="f">Password<input id="pw" type="password" required autocomplete="current-password"></label>
+<div class="pv f" id="le" hidden></div><button class="f" type="submit">Log in</button></form></div>
+<div id="app" hidden>
+<div class="pv" id="err" hidden style="margin-bottom:10px"></div>
+<div class="card" id="imp" hidden style="margin-bottom:10px"><div class="m">Found borrowers saved on this device.</div><button id="impb" style="margin-top:8px">Import to my account</button></div>
 <div class="sum">
 <div><small>Total Lent</small><b id="s1">₱0</b></div>
 <div><small>Remaining Principal</small><b id="s2">₱0</b></div>
@@ -50,24 +57,23 @@ button.d{background:transparent;color:var(--dg);border:1px solid var(--dg)}
 <form id="f" class="card">
 <h2 id="ft">Add Borrower</h2>
 <label class="f">Name<input id="nm" required placeholder="Juan Dela Cruz"></label>
-<label>Phone<input id="ph" inputmode="tel" placeholder="09xx xxx xxxx"></label>
-<label>Loan Date<input id="dt" type="date" required></label>
-<label>Loan Amount (₱)<input id="am" type="number" min="1" step="any" required></label>
-<label>Interest (% per month)<input id="ir" type="number" min="0" step="any" required value="5"></label>
-<label class="f">Term (max 6 months)
-<select id="tm"><option value="1">1 month</option><option value="2">2 months</option><option value="3">3 months</option><option value="4">4 months</option><option value="5">5 months</option><option value="6" selected>6 months</option></select></label>
-<div class="pv" id="pv"></div>
-<button type="submit" id="sb">Add</button>
-<button type="button" class="g" id="cn" hidden>Cancel</button>
-</form>
+<label>Phone<input id="ph" inputmode="tel" placeholder="09xx xxx xxxx"></labe<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,collection,onSnapshot,doc,setDoc,updateDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-<div id="ls"></div>
-</div>
-<script>
-var KEY="pautang_v1",data=[],editId=null,delId=null;
-try{data=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){data=[]}
-data.forEach(function(x){x.payments=x.payments||[]});
-function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+// PASTE YOUR FIREBASE CONFIG HERE (from Firebase console > Project settings > Your apps)
+const firebaseConfig = {
+  apiKey: "PASTE_API_KEY",
+  authDomain: "PASTE_AUTH_DOMAIN",
+  projectId: "PASTE_PROJECT_ID",
+  storageBucket: "PASTE_STORAGE_BUCKET",
+  messagingSenderId: "PASTE_SENDER_ID",
+  appId: "PASTE_APP_ID"
+};
+
+var data=[],editId=null,delId=null,col=null,unsub=null;
+function ymd(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function $(i){return document.getElementById(i)}
 function php(n){return "₱"+Number(n).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2})}
 function addM(s,m){var d=new Date(s+"T00:00:00");d.setMonth(d.getMonth()+m);return d}
@@ -75,36 +81,63 @@ function fd(d){return d.toLocaleDateString("en-PH",{year:"numeric",month:"short"
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function sum(l,k){return l.reduce(function(t,p){return t+(p[k]||0)},0)}
 function bal(x){return Math.max(0,x.amount-sum(x.payments,"principal"))}
+function run(p){p.then(function(){$("err").hidden=true}).catch(function(e){$("err").hidden=false;$("err").textContent="Error: "+e.message})}
+function find(id){return data.find(function(d){return d.id===id})}
+
+if(firebaseConfig.apiKey.indexOf("PASTE")===0){
+  $("auth").hidden=false;$("le").hidden=false;$("le").textContent="Firebase config is not set yet. Paste your firebaseConfig in index.html.";
+}else{
+var app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+onAuthStateChanged(auth,function(u){
+  if(u){
+    col=collection(db,"users",u.uid,"borrowers");
+    $("auth").hidden=true;$("app").hidden=false;$("lo").hidden=false;
+    unsub=onSnapshot(col,function(sn){
+      data=sn.docs.map(function(d){var x=d.data();x.id=d.id;x.payments=x.payments||[];return x}).sort(function(a,b){return (b.created||0)-(a.created||0)});
+      render()},function(e){$("err").hidden=false;$("err").textContent="Error: "+e.message});
+    var old=null;try{old=JSON.parse(localStorage.getItem("pautang_v1")||"[]")}catch(e){}
+    $("imp").hidden=!(old&&old.length);
+    $("impb").onclick=function(){run(Promise.all(old.map(function(x,i){x.payments=x.payments||[];x.created=Date.now()-i;return setDoc(doc(col,x.id),x)})).then(function(){$("imp").hidden=true;try{localStorage.removeItem("pautang_v1")}catch(e){}}))};
+  }else{
+    if(unsub)unsub();col=null;data=[];render();
+    $("auth").hidden=false;$("app").hidden=true;$("lo").hidden=true}
+});
+$("lf").onsubmit=function(e){e.preventDefault();$("le").hidden=true;
+  signInWithEmailAndPassword(auth,$("em").value.trim(),$("pw").value).catch(function(){$("le").hidden=false;$("le").textContent="Wrong email or password."})};
+$("lo").onclick=function(){signOut(auth)};
+}
+
 function preview(){
 var a=parseFloat($("am").value)||0,r=parseFloat($("ir").value)||0;
 $("pv").innerHTML="First month interest: <b>"+php(a*r/100)+"</b>. Interest goes down as the principal is paid."}
 ["am","ir"].forEach(function(i){$(i).addEventListener("input",preview)});
-function reset(){editId=null;$("f").reset();$("dt").value=new Date().toISOString().slice(0,10);$("ir").value=5;$("tm").value=6;$("ft").textContent="Add Borrower";$("sb").textContent="Add";$("cn").hidden=true;preview()}
-$("dt").value=new Date().toISOString().slice(0,10);
+function reset(){editId=null;$("f").reset();$("dt").value=ymd();$("ir").value=5;$("tm").value=6;$("ft").textContent="Add Borrower";$("sb").textContent="Add";$("cn").hidden=true;preview()}
+$("dt").value=ymd();
 $("cn").onclick=reset;
 $("f").onsubmit=function(e){
-e.preventDefault();
+e.preventDefault();if(!col)return;
 var m=Math.min(6,Math.max(1,parseInt($("tm").value)));
 var o={name:$("nm").value.trim(),phone:$("ph").value.trim(),date:$("dt").value,amount:parseFloat($("am").value),rate:parseFloat($("ir").value),months:m};
-if(editId){data=data.map(function(x){return x.id===editId?Object.assign({},x,o):x})}
-else{o.id=Date.now().toString(36);o.payments=[];data.unshift(o)}
-save();reset();render()};
-function edit(id){
-var x=data.find(function(d){return d.id===id});if(!x)return;
+if(editId){run(updateDoc(doc(col,editId),o))}
+else{var id=Date.now().toString(36);o.payments=[];o.created=Date.now();run(setDoc(doc(col,id),o))}
+reset()};
+window.edit=function(id){
+var x=find(id);if(!x)return;
 editId=id;$("nm").value=x.name;$("ph").value=x.phone;$("dt").value=x.date;$("am").value=x.amount;$("ir").value=x.rate;$("tm").value=x.months;
 $("ft").textContent="Edit "+x.name;$("sb").textContent="Save";$("cn").hidden=false;preview();
-$("f").scrollIntoView({behavior:"smooth"})}
-function pay(id){
-var x=data.find(function(d){return d.id===id});if(!x)return;
+$("f").scrollIntoView({behavior:"smooth"})};
+window.pay=function(id){
+var x=find(id);if(!x)return;
 var i=parseFloat($("i_"+id).value)||0,p=parseFloat($("p_"+id).value)||0,b=bal(x);
 if(i<0||p<0||(i===0&&p===0))return;
 p=Math.min(p,b);
-x.payments.push({m:x.payments.length+1,date:new Date().toISOString().slice(0,10),interest:i,principal:p});
-save();render()}
-function fill(id,v){$("p_"+id).value=v}
-function undo(id){var x=data.find(function(d){return d.id===id});if(x){x.payments.pop();save();render()}}
-function askDel(id){delId=id;render()}
-function doDel(){data=data.filter(function(x){return x.id!==delId});delId=null;if(editId&&!data.find(function(x){return x.id===editId}))reset();save();render()}
+var pays=x.payments.concat([{m:x.payments.length+1,date:($("d_"+id).value||ymd()),interest:i,principal:p}]);
+run(updateDoc(doc(col,id),{payments:pays}))};
+window.setDate=function(id,j,v){var x=find(id);if(!x||!v)return;var pays=x.payments.map(function(p,k){return k===j?Object.assign({},p,{date:v}):p});run(updateDoc(doc(col,id),{payments:pays}))};
+window.fill=function(id,v){$("p_"+id).value=v};
+window.undo=function(id){var x=find(id);if(x)run(updateDoc(doc(col,id),{payments:x.payments.slice(0,-1)}))};
+window.askDel=function(id){delId=id;render()};
+window.doDel=function(){var id=delId;delId=null;if(editId===id)reset();run(deleteDoc(doc(col,id)))};
 function render(){
 var s1=0,s2=0,s3=0,h="",today=new Date();today.setHours(0,0,0,0);
 data.forEach(function(x){
@@ -121,10 +154,19 @@ if(!done){
 h+=(k>=x.months?'<div class="m">Final month: the full remaining balance should be paid.</div>':'')
 +'<div class="pay"><label>Interest paid<input id="i_'+x.id+'" type="number" min="0" step="any" value="'+intDue.toFixed(2)+'"></label>'
 +'<label>Principal paid<input id="p_'+x.id+'" type="number" min="0" step="any" value="0"></label>'
++'<label style="grid-column:1/-1">Payment date<input id="d_'+x.id+'" type="date" value="'+ymd()+'"></label>'
 +'<div class="act"><button onclick="pay(\''+x.id+'\')">Record payment</button><button class="g" onclick="fill(\''+x.id+'\','+b.toFixed(2)+')">Pay full principal</button></div></div>'}
 if(x.payments.length){
 h+='<details><summary class="m">Payment history ('+x.payments.length+')</summary><div class="hist">'
-+x.payments.map(function(p){return '<div>Month #'+p.m+' · '+p.date+' · Interest '+php(p.interest)+' · Principal '+php(p.principal)+'</div>'}).join("")
++x.payments.map(function(p,j){return '<div>Month #'+p.m+' · Interest '+php(p.interest)+' · Principal '+php(p.principal)+'<br><input type="date" style="width:auto;padding:4px 6px" value="'+p.date+'" onchange="setDate(\''+x.id+'\','+j+',this.value)"></div>'}).join("")
++'<button class="g" onclick="undo(\''+x.id+'\')">Undo last payment</button></div></details>'}
+if(delId===x.id){h+='<div class="act"><span class="m">Delete '+esc(x.name)+'?</span><button class="d" onclick="doDel()">Yes, delete</button><button class="g" onclick="askDel(null)">No</button></div>'}
+else{h+='<div class="act"><button class="g" onclick="edit(\''+x.id+'\')">Edit</button><button class="d" onclick="askDel(\''+x.id+'\')">Delete</button></div>'}
+h+='</div>'});
+$("ls").innerHTML=h||'<div class="empty">No borrowers yet. Add one above.</div>';
+$("s1").textContent=php(s1);$("s2").textContent=php(s2);$("s3").textContent=php(s3)}
+preview();render();
+</script>erest)+' · Principal '+php(p.principal)+'</div>'}).join("")
 +'<button class="g" onclick="undo(\''+x.id+'\')">Undo last payment</button></div></details>'}
 if(delId===x.id){h+='<div class="act"><span class="m">Delete '+esc(x.name)+'?</span><button class="d" onclick="doDel()">Yes, delete</button><button class="g" onclick="askDel(null)">No</button></div>'}
 else{h+='<div class="act"><button class="g" onclick="edit(\''+x.id+'\')">Edit</button><button class="d" onclick="askDel(\''+x.id+'\')">Delete</button></div>'}
