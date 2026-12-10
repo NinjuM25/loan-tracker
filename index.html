@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loan Tracker</title>
+<meta name="claude:search" content="Lending tracker. Add and edit borrowers, loan amount, monthly interest rate, and a term of up to 6 months. Record monthly interest and principal payments, with interest computed on the remaining principal. Simple at malinis na dashboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--tx:#1d2a24;--mu:#66736c;--ac:#1f7a52;--acx:#fff;--bd:#dde3de;--dg:#b3402f;--ok:#e3f3ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121715;--card:#1b2320;--tx:#e8efeb;--mu:#93a39a;--ac:#3fb584;--acx:#08140f;--bd:#2c3833;--dg:#e5826f;--ok:#1d3329;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121715;--card:#1b2320;--tx:#e8efeb;--mu:#93a39a;--ac:#3fb584;--acx:#08140f;--bd:#2c3833;--dg:#e5826f;--ok:#1d3329;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.w{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 12px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.sum div,.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.sum small{display:block;color:var(--mu);font-size:12px}
+.sum b{font-size:16px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+form h2{grid-column:1/-1;margin:0;font-size:17px}
+label{font-size:13px;color:var(--mu);display:flex;flex-direction:column;gap:4px}
+.f{grid-column:1/-1}
+input,select{font:inherit;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);width:100%}
+button{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:var(--ac);color:var(--acx);cursor:pointer}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.d{background:transparent;color:var(--dg);border:1px solid var(--dg)}
+.pv{grid-column:1/-1;background:var(--ok);border-radius:8px;padding:10px;font-size:14px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.card{margin-bottom:10px}
+.card.paid{opacity:.65}
+.m{color:var(--mu);font-size:14px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:8px 0;font-size:14px}
+.act{display:flex;gap:6px;flex-wrap:wrap}
+.act button{padding:6px 10px;font-size:14px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--ok)}
+.tag.late{background:var(--dg);color:#fff}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.pay .act{grid-column:1/-1}.hist{font-size:13px;display:grid;gap:4px;margin:6px 0}details{margin:6px 0}.empty{text-align:center;color:var(--mu);padding:24px}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>Loan Tracker</h1>
+<div class="sum">
+<div><small>Total Lent</small><b id="s1">₱0</b></div>
+<div><small>Remaining Principal</small><b id="s2">₱0</b></div>
+<div><small>Interest Collected</small><b id="s3">₱0</b></div>
+</div>
+
+<form id="f" class="card">
+<h2 id="ft">Add Borrower</h2>
+<label class="f">Name<input id="nm" required placeholder="Juan Dela Cruz"></label>
+<label>Phone<input id="ph" inputmode="tel" placeholder="09xx xxx xxxx"></label>
+<label>Loan Date<input id="dt" type="date" required></label>
+<label>Loan Amount (₱)<input id="am" type="number" min="1" step="any" required></label>
+<label>Interest (% per month)<input id="ir" type="number" min="0" step="any" required value="5"></label>
+<label class="f">Term (max 6 months)
+<select id="tm"><option value="1">1 month</option><option value="2">2 months</option><option value="3">3 months</option><option value="4">4 months</option><option value="5">5 months</option><option value="6" selected>6 months</option></select></label>
+<div class="pv" id="pv"></div>
+<button type="submit" id="sb">Add</button>
+<button type="button" class="g" id="cn" hidden>Cancel</button>
+</form>
+
+<div id="ls"></div>
+</div>
+<script>
+var KEY="pautang_v1",data=[],editId=null,delId=null;
+try{data=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){data=[]}
+data.forEach(function(x){x.payments=x.payments||[]});
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+function $(i){return document.getElementById(i)}
+function php(n){return "₱"+Number(n).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function addM(s,m){var d=new Date(s+"T00:00:00");d.setMonth(d.getMonth()+m);return d}
+function fd(d){return d.toLocaleDateString("en-PH",{year:"numeric",month:"short",day:"numeric"})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function sum(l,k){return l.reduce(function(t,p){return t+(p[k]||0)},0)}
+function bal(x){return Math.max(0,x.amount-sum(x.payments,"principal"))}
+function preview(){
+var a=parseFloat($("am").value)||0,r=parseFloat($("ir").value)||0;
+$("pv").innerHTML="First month interest: <b>"+php(a*r/100)+"</b>. Interest goes down as the principal is paid."}
+["am","ir"].forEach(function(i){$(i).addEventListener("input",preview)});
+function reset(){editId=null;$("f").reset();$("dt").value=new Date().toISOString().slice(0,10);$("ir").value=5;$("tm").value=6;$("ft").textContent="Add Borrower";$("sb").textContent="Add";$("cn").hidden=true;preview()}
+$("dt").value=new Date().toISOString().slice(0,10);
+$("cn").onclick=reset;
+$("f").onsubmit=function(e){
+e.preventDefault();
+var m=Math.min(6,Math.max(1,parseInt($("tm").value)));
+var o={name:$("nm").value.trim(),phone:$("ph").value.trim(),date:$("dt").value,amount:parseFloat($("am").value),rate:parseFloat($("ir").value),months:m};
+if(editId){data=data.map(function(x){return x.id===editId?Object.assign({},x,o):x})}
+else{o.id=Date.now().toString(36);o.payments=[];data.unshift(o)}
+save();reset();render()};
+function edit(id){
+var x=data.find(function(d){return d.id===id});if(!x)return;
+editId=id;$("nm").value=x.name;$("ph").value=x.phone;$("dt").value=x.date;$("am").value=x.amount;$("ir").value=x.rate;$("tm").value=x.months;
+$("ft").textContent="Edit "+x.name;$("sb").textContent="Save";$("cn").hidden=false;preview();
+$("f").scrollIntoView({behavior:"smooth"})}
+function pay(id){
+var x=data.find(function(d){return d.id===id});if(!x)return;
+var i=parseFloat($("i_"+id).value)||0,p=parseFloat($("p_"+id).value)||0,b=bal(x);
+if(i<0||p<0||(i===0&&p===0))return;
+p=Math.min(p,b);
+x.payments.push({m:x.payments.length+1,date:new Date().toISOString().slice(0,10),interest:i,principal:p});
+save();render()}
+function fill(id,v){$("p_"+id).value=v}
+function undo(id){var x=data.find(function(d){return d.id===id});if(x){x.payments.pop();save();render()}}
+function askDel(id){delId=id;render()}
+function doDel(){data=data.filter(function(x){return x.id!==delId});delId=null;if(editId&&!data.find(function(x){return x.id===editId}))reset();save();render()}
+function render(){
+var s1=0,s2=0,s3=0,h="",today=new Date();today.setHours(0,0,0,0);
+data.forEach(function(x){
+var b=bal(x),k=x.payments.length+1,due=addM(x.date,k),intDue=b*x.rate/100;
+var done=b<=0,late=!done&&(due<today||k>x.months),ci=sum(x.payments,"interest");
+s1+=x.amount;s2+=b;s3+=ci;
+h+='<div class="card'+(done?' paid':'')+'"><div class="row"><div><b>'+esc(x.name)+'</b><div class="m">'+esc(x.phone||"No number")+'</div></div>'
++'<span class="tag'+(late?' late':'')+'">'+(done?'Paid':late?'Overdue':'Active')+'</span></div>'
++'<div class="g2"><span>Loan: <b>'+php(x.amount)+'</b></span><span>Interest: '+x.rate+'%/month</span>'
++'<span>Remaining principal: <b>'+php(b)+'</b></span><span>Term: '+x.months+' months</span>'
++(done?'':'<span>Month #'+k+' interest: <b>'+php(intDue)+'</b></span><span>Due: '+fd(due)+'</span>')
++'<span>Interest collected: '+php(ci)+'</span></div>';
+if(!done){
+h+=(k>=x.months?'<div class="m">Final month: the full remaining balance should be paid.</div>':'')
++'<div class="pay"><label>Interest paid<input id="i_'+x.id+'" type="number" min="0" step="any" value="'+intDue.toFixed(2)+'"></label>'
++'<label>Principal paid<input id="p_'+x.id+'" type="number" min="0" step="any" value="0"></label>'
++'<div class="act"><button onclick="pay(\''+x.id+'\')">Record payment</button><button class="g" onclick="fill(\''+x.id+'\','+b.toFixed(2)+')">Pay full principal</button></div></div>'}
+if(x.payments.length){
+h+='<details><summary class="m">Payment history ('+x.payments.length+')</summary><div class="hist">'
++x.payments.map(function(p){return '<div>Month #'+p.m+' · '+p.date+' · Interest '+php(p.interest)+' · Principal '+php(p.principal)+'</div>'}).join("")
++'<button class="g" onclick="undo(\''+x.id+'\')">Undo last payment</button></div></details>'}
+if(delId===x.id){h+='<div class="act"><span class="m">Delete '+esc(x.name)+'?</span><button class="d" onclick="doDel()">Yes, delete</button><button class="g" onclick="askDel(null)">No</button></div>'}
+else{h+='<div class="act"><button class="g" onclick="edit(\''+x.id+'\')">Edit</button><button class="d" onclick="askDel(\''+x.id+'\')">Delete</button></div>'}
+h+='</div>'});
+$("ls").innerHTML=h||'<div class="empty">No borrowers yet. Add one above.</div>';
+$("s1").textContent=php(s1);$("s2").textContent=php(s2);$("s3").textContent=php(s3)}
+preview();render();
+</script>
+</body>
+</html>
